@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเช็คชื่อนักศึกษา</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+        }
+        .view { display: none; }
+        .view.active { display: block; }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5);
+            animation: fadeIn 0.3s;
+        }
+        .modal-content {
+            animation: slideIn 0.3s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideIn {
+            from { transform: translateY(-50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .status-present { background-color: #22c55e; color: white; }
+        .status-absent { background-color: #ef4444; color: white; }
+        .status-late { background-color: #f97316; color: white; }
+        .status-leave { background-color: #3b82f6; color: white; }
+        #main-app-view { display: none; } /* Hide main app by default */
+        #login-view { display: flex; } /* Show login by default */
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <!-- Login View -->
+    <div id="login-view" class="min-h-screen flex items-center justify-center bg-gray-200">
+        <div class="bg-white p-8 md:p-10 rounded-2xl shadow-xl w-full max-w-md">
+            <div class="text-center mb-8">
+                <i class="fas fa-user-check text-5xl text-blue-600"></i>
+                <h2 class="text-3xl font-bold text-gray-800 mt-4">เข้าสู่ระบบ</h2>
+                <p class="text-gray-500">สำหรับผู้ดูแลระบบและอาจารย์</p>
+            </div>
+            <form id="login-form">
+                <div class="mb-4">
+                    <label for="email" class="block text-gray-700 font-medium mb-2">อีเมล</label>
+                    <input type="email" id="email" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <div class="mb-6">
+                    <label for="password" class="block text-gray-700 font-medium mb-2">รหัสผ่าน</label>
+                    <input type="password" id="password" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300 text-lg">
+                    เข้าสู่ระบบ
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Application View -->
+    <div id="main-app-view">
+        <div id="app-container" class="max-w-7xl mx-auto p-4 md:p-6">
+            <!-- Header -->
+            <header class="bg-white rounded-xl shadow-md p-4 mb-6 flex justify-between items-center">
+                <div class="flex items-center">
+                    <i class="fas fa-user-check text-3xl text-blue-600 mr-3"></i>
+                    <h1 class="text-2xl font-bold text-gray-700">ระบบเช็คชื่อนักศึกษา</h1>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-right">
+                        <p class="font-semibold text-gray-700" id="user-email-display"></p>
+                        <p class="text-sm text-gray-500" id="user-role-display"></p>
+                    </div>
+                    <button id="logout-btn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg flex items-center transition duration-300">
+                        <i class="fas fa-sign-out-alt mr-2"></i>ออกจากระบบ
+                    </button>
+                    <button id="telegram-settings-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg flex items-center transition duration-300">
+                        <i class="fab fa-telegram-plane mr-2"></i>ตั้งค่า Telegram
+                    </button>
+                </div>
+            </header>
+
+            <!-- Navigation -->
+            <nav class="bg-white rounded-xl shadow-md p-2 mb-6">
+                <ul class="flex flex-wrap justify-center space-x-2">
+                    <li><a href="#dashboard" class="nav-link active-link text-lg font-semibold py-3 px-5 block hover:bg-blue-100 rounded-lg transition duration-300" data-view="dashboard"><i class="fas fa-tachometer-alt mr-2"></i>ภาพรวม</a></li>
+                    <li><a href="#attendance" class="nav-link text-lg font-semibold py-3 px-5 block hover:bg-blue-100 rounded-lg transition duration-300" data-view="attendance"><i class="fas fa-list-check mr-2"></i>เช็คชื่อ</a></li>
+                    <li class="nav-admin-only"><a href="#courses" class="nav-link text-lg font-semibold py-3 px-5 block hover:bg-blue-100 rounded-lg transition duration-300" data-view="courses"><i class="fas fa-book mr-2"></i>จัดการรายวิชา</a></li>
+                    <li><a href="#report" class="nav-link text-lg font-semibold py-3 px-5 block hover:bg-blue-100 rounded-lg transition duration-300" data-view="report"><i class="fas fa-chart-pie mr-2"></i>สรุปผล</a></li>
+                    <li class="nav-admin-only"><a href="#users" class="nav-link text-lg font-semibold py-3 px-5 block hover:bg-blue-100 rounded-lg transition duration-300" data-view="users"><i class="fas fa-users-cog mr-2"></i>จัดการผู้ใช้งาน</a></li>
+                </ul>
+            </nav>
+
+            <!-- Views Container -->
+            <main id="views-container">
+                <!-- Dashboard View -->
+                <div id="view-dashboard" class="view active">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                        <div class="bg-white p-6 rounded-xl shadow-md flex items-center">
+                            <i class="fas fa-user-graduate text-4xl text-blue-500 mr-4"></i>
+                            <div>
+                                <div class="text-gray-500">จำนวนนักศึกษาทั้งหมด</div>
+                                <div id="stats-students" class="text-3xl font-bold">0</div>
+                            </div>
+                        </div>
+                         <div class="bg-white p-6 rounded-xl shadow-md flex items-center">
+                            <i class="fas fa-book text-4xl text-green-500 mr-4"></i>
+                            <div>
+                                <div class="text-gray-500">จำนวนรายวิชา (ที่รับผิดชอบ)</div>
+                                <div id="stats-courses" class="text-3xl font-bold">0</div>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-md flex items-center">
+                            <i class="fas fa-check-circle text-4xl text-teal-500 mr-4"></i>
+                            <div>
+                                <div class="text-gray-500">เช็คชื่อวันนี้</div>
+                                <div id="stats-today" class="text-3xl font-bold">0</div>
+                            </div>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-md flex items-center">
+                            <i class="fas fa-exclamation-triangle text-4xl text-red-500 mr-4"></i>
+                            <div>
+                                <div class="text-gray-500">ขาดเรียนวันนี้</div>
+                                <div id="stats-absent-today" class="text-3xl font-bold">0</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <div class="flex flex-wrap justify-between items-center mb-4 gap-4">
+                            <h2 class="text-xl font-bold">สรุปการเข้าเรียน 7 วันย้อนหลัง</h2>
+                            <div class="flex flex-wrap gap-4">
+                                <div>
+                                    <label for="dashboard-major-filter" class="text-sm font-medium text-gray-700">สาขาวิชา:</label>
+                                    <select id="dashboard-major-filter" class="p-2 border border-gray-300 rounded-lg text-sm">
+                                        <option value="all">ทุกสาขาวิชา</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="dashboard-course-filter" class="text-sm font-medium text-gray-700">รายวิชา:</label>
+                                    <select id="dashboard-course-filter" class="p-2 border border-gray-300 rounded-lg text-sm">
+                                        <option value="all">ทุกรายวิชา</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="h-96">
+                             <canvas id="attendance-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Attendance View -->
+                <div id="view-attendance" class="view">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold mb-4">เช็คชื่อเข้าเรียน</h2>
+                        <div class="flex flex-wrap gap-4 mb-4">
+                            <div class="flex-grow">
+                                <label for="att-course-select" class="block text-sm font-medium text-gray-700 mb-1">เลือกรายวิชา</label>
+                                <select id="att-course-select" class="w-full p-2 border border-gray-300 rounded-lg"></select>
+                            </div>
+                            <div class="flex-grow">
+                                <label for="att-date" class="block text-sm font-medium text-gray-700 mb-1">วันที่</label>
+                                <input type="date" id="att-date" class="w-full p-2 border border-gray-300 rounded-lg">
+                            </div>
+                            <div class="self-end">
+                                <button id="load-attendance-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition duration-300">แสดงรายชื่อ</button>
+                            </div>
+                        </div>
+                        <div id="attendance-list" class="mt-6"></div>
+                    </div>
+                </div>
+
+                <!-- Courses View (Admin Only) -->
+                <div id="view-courses" class="view">
+                     <div class="bg-white p-6 rounded-xl shadow-md">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold">จัดการข้อมูลรายวิชา</h2>
+                            <button id="add-course-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg flex items-center transition duration-300"><i class="fas fa-plus mr-2"></i>เพิ่มรายวิชา</button>
+                        </div>
+                        <div id="course-list" class="overflow-x-auto"></div>
+                    </div>
+                </div>
+
+                <!-- Course-Specific Student Management View (Admin Only) -->
+                <div id="view-course-students" class="view">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <div class="flex justify-between items-center mb-4 flex-wrap gap-4">
+                            <div>
+                                <button id="back-to-courses-btn" class="text-blue-600 hover:text-blue-800 font-semibold mb-2"><i class="fas fa-arrow-left mr-2"></i>กลับไปหน้ารายวิชา</button>
+                                <h2 id="course-students-title" class="text-xl font-bold">จัดการนักศึกษาในรายวิชา</h2>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button id="import-students-btn" class="bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg flex items-center transition duration-300"><i class="fas fa-file-import mr-2"></i>นำเข้าหลายคน</button>
+                                <button id="add-student-to-course-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg flex items-center transition duration-300"><i class="fas fa-user-plus mr-2"></i>เพิ่มทีละคน</button>
+                            </div>
+                        </div>
+                        <div id="course-student-list" class="overflow-x-auto"></div>
+                    </div>
+                </div>
+
+                <!-- Report View -->
+                <div id="view-report" class="view">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold mb-4">สรุปผลการเข้าเรียน</h2>
+                        <div class="flex flex-wrap gap-4 mb-4">
+                            <div class="flex-grow">
+                                <label for="report-course-select" class="block text-sm font-medium text-gray-700 mb-1">รายวิชา</label>
+                                <select id="report-course-select" class="w-full p-2 border border-gray-300 rounded-lg"><option value="all">ทุกรายวิชา</option></select>
+                            </div>
+                            <div class="flex-grow">
+                                <label for="report-student-select" class="block text-sm font-medium text-gray-700 mb-1">นักศึกษา</label>
+                                <select id="report-student-select" class="w-full p-2 border border-gray-300 rounded-lg"><option value="all">นักศึกษาทั้งหมด</option></select>
+                            </div>
+                             <div class="flex-grow">
+                                <label for="report-start-date" class="block text-sm font-medium text-gray-700 mb-1">ตั้งแต่วันที่</label>
+                                <input type="date" id="report-start-date" class="w-full p-2 border border-gray-300 rounded-lg">
+                            </div>
+                             <div class="flex-grow">
+                                <label for="report-end-date" class="block text-sm font-medium text-gray-700 mb-1">ถึงวันที่</label>
+                                <input type="date" id="report-end-date" class="w-full p-2 border border-gray-300 rounded-lg">
+                            </div>
+                            <div class="self-end flex gap-2">
+                                <button id="generate-report-btn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition duration-300">แสดงรายงาน</button>
+                                <button id="export-report-btn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition duration-300 disabled:bg-gray-400" disabled><i class="fas fa-file-csv mr-2"></i>ส่งออก CSV</button>
+                            </div>
+                        </div>
+                        <div id="report-results" class="overflow-x-auto"></div>
+                    </div>
+                </div>
+
+                <!-- User Management View (Admin Only) -->
+                <div id="view-users" class="view">
+                    <div class="bg-white p-6 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold mb-4">การจัดการผู้ใช้งาน</h2>
+                        <div class="bg-blue-50 border-l-4 border-blue-500 text-blue-800 p-4 rounded-lg">
+                            <div class="flex">
+                                <div class="py-1"><i class="fas fa-info-circle fa-2x mr-4"></i></div>
+                                <div>
+                                    <p class="font-bold">ขั้นตอนการเพิ่มบัญชีอาจารย์</p>
+                                    <p class="text-sm">เพื่อความปลอดภัยสูงสุด การสร้างบัญชีผู้ใช้ใหม่จะต้องทำผ่าน Firebase Console โดยตรง</p>
+                                    <ol class="list-decimal list-inside mt-2 text-sm space-y-1">
+                                        <li>ไปที่โปรเจกต์ Firebase ของคุณ</li>
+                                        <li>เลือกเมนู <span class="font-semibold">Authentication</span> จากแผงควบคุมด้านซ้าย</li>
+                                        <li>คลิกที่ปุ่ม <span class="font-semibold">Add user</span></li>
+                                        <li>กรอกอีเมลและรหัสผ่านสำหรับอาจารย์ท่านใหม่</li>
+                                        <li>เมื่อสร้างสำเร็จ อาจารย์จะสามารถใช้บัญชีนั้นเข้าสู่ระบบได้ทันที</li>
+                                    </ol>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+
+    <!-- Modals -->
+    <!-- Student Modal (Single Add) -->
+    <div id="student-modal" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto mt-20 p-6 rounded-xl shadow-lg">
+            <h3 id="student-modal-title" class="text-xl font-bold mb-4">เพิ่มนักศึกษา</h3>
+            <form id="student-form">
+                <input type="hidden" id="student-id">
+                <div class="mb-4">
+                    <label for="student-code" class="block text-sm font-medium text-gray-700 mb-1">รหัสนักศึกษา</label>
+                    <input type="text" id="student-code" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                </div>
+                <div class="mb-4">
+                    <label for="student-name" class="block text-sm font-medium text-gray-700 mb-1">ชื่อ-สกุล</label>
+                    <input type="text" id="student-name" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" class="modal-close-btn bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">ยกเลิก</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Import Students Modal -->
+    <div id="import-students-modal" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-xl mx-auto mt-20 p-6 rounded-xl shadow-lg">
+            <h3 class="text-xl font-bold mb-4">นำเข้าข้อมูลนักศึกษาหลายคน</h3>
+            <form id="import-students-form">
+                <div class="bg-blue-50 border-l-4 border-blue-400 text-blue-700 p-4 mb-4 rounded-md text-sm">
+                    <p class="font-bold">คำแนะนำ:</p>
+                    <p>วางข้อมูลนักศึกษาในช่องด้านล่าง โดยใช้รูปแบบ: <strong>รหัสนักศึกษา,ชื่อ-สกุล</strong></p>
+                    <p class="mt-1">แต่ละคนให้ขึ้นบรรทัดใหม่ เช่น:</p>
+                    <pre class="text-xs bg-gray-100 p-2 rounded mt-2">65001,นายสมชาย ใจดี
+65002,นางสาวสมศรี มีสุข
+65003,นายมานะ บากบั่น</pre>
+                </div>
+                <div>
+                    <label for="student-import-data" class="block text-sm font-medium text-gray-700 mb-1">วางข้อมูลนักศึกษาที่นี่</label>
+                    <textarea id="student-import-data" rows="10" class="w-full p-2 border border-gray-300 rounded-lg font-mono text-sm" placeholder="65001,ชื่อ-สกุล..." required></textarea>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" class="modal-close-btn bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">ยกเลิก</button>
+                    <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-lg">นำเข้าข้อมูล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- Course Modal -->
+    <div id="course-modal" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-lg mx-auto mt-20 p-6 rounded-xl shadow-lg">
+            <h3 id="course-modal-title" class="text-xl font-bold mb-4">เพิ่มรายวิชา</h3>
+            <form id="course-form">
+                <input type="hidden" id="course-id">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="course-major" class="block text-sm font-medium text-gray-700 mb-1">สาขาวิชา</label>
+                        <select id="course-major" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                            <option value="" disabled selected>-- กรุณาเลือกสาขาวิชา --</option>
+                            <option value="สาขาวิชาช่างยนต์">สาขาวิชาช่างยนต์</option>
+                            <option value="สาขาวิชาช่างไฟฟ้ากำลัง">สาขาวิชาช่างไฟฟ้ากำลัง</option>
+                            <option value="สาขาวิชาช่างอิเล็กทรอนิกส์">สาขาวิชาช่างอิเล็กทรอนิกส์</option>
+                            <option value="สาขาวิชาการบัญชี">สาขาวิชาการบัญชี</option>
+                            <option value="สาขาวิชาคอมพิวเตอร์ธุรกิจ">สาขาวิชาคอมพิวเตอร์ธุรกิจ</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="course-year" class="block text-sm font-medium text-gray-700 mb-1">ชั้นปี</label>
+                        <input type="number" id="course-year" class="w-full p-2 border border-gray-300 rounded-lg" required min="1" max="5" placeholder="เช่น 1, 2, 3">
+                    </div>
+                    <div>
+                        <label for="course-code" class="block text-sm font-medium text-gray-700 mb-1">รหัสวิชา</label>
+                        <input type="text" id="course-code" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                    </div>
+                    <div>
+                        <label for="course-name" class="block text-sm font-medium text-gray-700 mb-1">ชื่อวิชา</label>
+                        <input type="text" id="course-name" class="w-full p-2 border border-gray-300 rounded-lg" required>
+                    </div>
+                     <div>
+                        <label for="course-teacher-name" class="block text-sm font-medium text-gray-700 mb-1">ชื่ออาจารย์ผู้สอน</label>
+                        <input type="text" id="course-teacher-name" class="w-full p-2 border border-gray-300 rounded-lg" required placeholder="เช่น อ.สมชาย ใจดี">
+                    </div>
+                    <div>
+                        <label for="course-teacher-email" class="block text-sm font-medium text-gray-700 mb-1">อีเมลผู้สอน (สำหรับ Login)</label>
+                        <input type="email" id="course-teacher-email" class="w-full p-2 border border-gray-300 rounded-lg" required placeholder="กรอกอีเมลที่อาจารย์ใช้เข้าระบบ">
+                    </div>
+                </div>
+                 <div class="mt-4 pt-4 border-t">
+                    <label for="course-telegram-chat-id" class="block text-sm font-medium text-gray-700 mb-1">
+                        Telegram Chat ID (กลุ่มสำหรับรายวิชานี้)
+                        <span class="text-xs text-gray-500">(ไม่บังคับ)</span>
+                    </label>
+                    <input type="text" id="course-telegram-chat-id" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="เว้นว่างไว้เพื่อใช้ค่าเริ่มต้น">
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" class="modal-close-btn bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">ยกเลิก</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Reason Modal -->
+    <div id="reason-modal" class="modal">
+        <div class="modal-content bg-white w-11/12 md:max-w-md mx-auto mt-20 p-6 rounded-xl shadow-lg">
+            <h3 class="text-xl font-bold mb-4">ระบุเหตุผล</h3>
+            <form id="reason-form">
+                <input type="hidden" id="reason-student-id">
+                <input type="hidden" id="reason-status">
+                <div class="mb-4">
+                    <textarea id="reason-text" rows="4" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="เช่น ป่วย, กิจกรรม, ..."></textarea>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" class="modal-close-btn bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">ยกเลิก</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">บันทึกเหตุผล</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+     <!-- Telegram Settings Modal -->
+    <div id="telegram-modal" class="modal">
+        <div class="modal-content bg-white w-11/11 md:max-w-md mx-auto mt-20 p-6 rounded-xl shadow-lg">
+            <h3 class="text-xl font-bold mb-4">ตั้งค่าการแจ้งเตือน Telegram (ค่าเริ่มต้น)</h3>
+            <p class="text-sm text-gray-600 mb-4">
+                เป็นการตั้งค่า Bot และกลุ่มหลักสำหรับรับการแจ้งเตือน หากรายวิชาใดไม่ได้ตั้งค่า Chat ID ของตัวเองไว้ ระบบจะใช้ค่านี้เป็นค่าเริ่มต้น
+            </p>
+            <form id="telegram-form">
+                <div class="mb-4">
+                    <label for="telegram-bot-token" class="block text-sm font-medium text-gray-700 mb-1">Bot Token</label>
+                    <input type="text" id="telegram-bot-token" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="วาง Bot Token ที่นี่">
+                </div>
+                <div class="mb-4">
+                    <label for="telegram-chat-id" class="block text-sm font-medium text-gray-700 mb-1">Default Chat ID (กลุ่มหลัก)</label>
+                    <input type="text" id="telegram-chat-id" class="w-full p-2 border border-gray-300 rounded-lg" placeholder="วาง Chat ID ที่นี่">
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" class="modal-close-btn bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-lg">ยกเลิก</button>
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">บันทึกการตั้งค่า</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-5 right-5 bg-green-500 text-white py-2 px-6 rounded-lg shadow-lg opacity-0 translate-y-10 transition-all duration-300 z-2000">
+        <p id="toast-message"></p>
+    </div>
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, getDocs, setDoc, deleteDoc, onSnapshot, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- Firebase Configuration ---
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+              apiKey: "AIzaSyCxXxKK7GGMnN8yFOjru2EpnyYLrpLjIwg",
+  authDomain: "student-attendance-app-68.firebaseapp.com",
+  projectId: "student-attendance-app-68",
+  storageBucket: "student-attendance-app-68.firebasestorage.app",
+  messagingSenderId: "34975164111",
+  appId: "1:34975164111:web:c8da6b639d79ce95c3f9ba"
+  
+
+        };
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const ADMIN_EMAIL = 'admin@system.com';
+
+        // --- Initialize Firebase ---
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // --- Global State ---
+        let currentUser = null;
+        let currentUserRole = 'guest';
+        let courses = [];
+        let allStudentsMap = new Map();
+        let attendance = [];
+        let currentCourseContext = { id: null, name: null };
+        let telegramConfig = { botToken: '', chatId: '' };
+        let unsubscribeListeners = []; // To hold our listener unsub functions
+        let currentReportData = [];
+        let attendanceChart = null;
+
+        // --- DOM Elements ---
+        const loginView = document.getElementById('login-view');
+        const mainAppView = document.getElementById('main-app-view');
+        const views = document.querySelectorAll('.view');
+        const navLinks = document.querySelectorAll('.nav-link');
+        const studentModal = document.getElementById('student-modal');
+        const courseModal = document.getElementById('course-modal');
+        const reasonModal = document.getElementById('reason-modal');
+        const telegramModal = document.getElementById('telegram-modal');
+        const importStudentsModal = document.getElementById('import-students-modal');
+        const dashboardMajorFilter = document.getElementById('dashboard-major-filter');
+        const dashboardCourseFilter = document.getElementById('dashboard-course-filter');
+
+        // --- Utility Functions ---
+        function showToast(message, isError = false) {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+            toastMessage.textContent = message;
+            toast.className = `fixed top-5 right-5 text-white py-2 px-6 rounded-lg shadow-lg transition-all duration-300 z-2000 ${isError ? 'bg-red-500' : 'bg-green-500'}`;
+            toast.classList.remove('opacity-0', 'translate-y-10');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-10');
+            }, 3000);
+        }
+
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('att-date').value = today;
+
+        // --- Navigation & UI Control ---
+        function showView(viewId) {
+            views.forEach(view => view.classList.remove('active'));
+            document.getElementById(`view-${viewId}`).classList.add('active');
+            navLinks.forEach(link => {
+                const linkView = link.dataset.view;
+                link.classList.toggle('active-link', linkView === viewId);
+            });
+        }
+        
+        function setupUIForRole(role) {
+            const adminOnlyElements = document.querySelectorAll('.nav-admin-only');
+            if (role === 'admin') {
+                adminOnlyElements.forEach(el => el.style.display = 'list-item');
+            } else { // Teacher or other roles
+                adminOnlyElements.forEach(el => el.style.display = 'none');
+            }
+             showView('dashboard'); // Reset to dashboard view on role change
+        }
+
+        navLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                showView(e.target.closest('a').dataset.view);
+            });
+        });
+
+        // --- Modal Handling ---
+        function openModal(modal) { modal.style.display = 'flex'; }
+        function closeModal(modal) { modal.style.display = 'none'; }
+        
+        document.querySelectorAll('.modal-close-btn').forEach(btn => {
+            btn.addEventListener('click', () => closeModal(btn.closest('.modal')));
+        });
+        window.addEventListener('click', (event) => {
+            if (event.target.classList.contains('modal')) closeModal(event.target);
+        });
+
+        // --- Authentication ---
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                currentUserRole = (user.email === ADMIN_EMAIL) ? 'admin' : 'teacher';
+                
+                document.getElementById('user-email-display').textContent = user.email;
+                document.getElementById('user-role-display').textContent = currentUserRole === 'admin' ? 'ผู้ดูแลระบบ' : 'อาจารย์';
+                
+                loginView.style.display = 'none';
+                mainAppView.style.display = 'block';
+                
+                setupUIForRole(currentUserRole);
+                loadInitialData();
+
+            } else {
+                currentUser = null;
+                currentUserRole = 'guest';
+
+                mainAppView.style.display = 'none';
+                loginView.style.display = 'flex';
+                
+                unsubscribeListeners.forEach(unsub => unsub());
+                unsubscribeListeners = [];
+            }
+        });
+        
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                console.error("Login failed:", error.code, error.message);
+                let message = "เกิดข้อผิดพลาดในการเข้าสู่ระบบ";
+                if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+                    message = "อีเมลหรือรหัสผ่านไม่ถูกต้อง";
+                } else if (error.code === 'auth/operation-not-allowed') {
+                    message = "การเข้าสู่ระบบด้วยอีเมลยังไม่ถูกเปิดใช้งาน กรุณาติดต่อผู้ดูแลระบบ";
+                }
+                showToast(message, true);
+            }
+        });
+        
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            signOut(auth);
+        });
+
+        // --- Data Loading ---
+        async function loadInitialData() {
+            unsubscribeListeners.forEach(unsub => unsub());
+            unsubscribeListeners = [];
+
+            const savedConfig = localStorage.getItem(`telegramConfig_${appId}`);
+            if (savedConfig) {
+                telegramConfig = JSON.parse(savedConfig);
+                document.getElementById('telegram-bot-token').value = telegramConfig.botToken;
+                document.getElementById('telegram-chat-id').value = telegramConfig.chatId;
+            }
+
+            const coursesRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses');
+            
+            let coursesQuery;
+            if (currentUserRole === 'admin') {
+                coursesQuery = query(coursesRef);
+            } else {
+                coursesQuery = query(coursesRef, where("teacherEmail", "==", currentUser.email));
+            }
+
+            const unsubCourses = onSnapshot(coursesQuery, async (coursesSnapshot) => {
+                courses = coursesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                
+                allStudentsMap.clear();
+                for (const course of courses) {
+                    const studentsRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses', course.id, 'students');
+                    const studentsSnapshot = await getDocs(studentsRef);
+                    studentsSnapshot.docs.forEach(doc => {
+                        if (!allStudentsMap.has(doc.id)) {
+                            allStudentsMap.set(doc.id, { id: doc.id, ...doc.data() });
+                        }
+                    });
+                }
+
+                if (currentUserRole === 'admin') renderCourses();
+                populateCourseSelects();
+                populateAllStudentSelects();
+                populateDashboardFilters();
+                updateDashboardStats();
+            }, (error) => console.error("Course listener error:", error));
+            
+            const attendanceRef = collection(db, 'artifacts', appId, 'public', 'data', 'attendance');
+            const unsubAttendance = onSnapshot(attendanceRef, (snapshot) => {
+                attendance = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                updateDashboardStats();
+                renderDashboardChart();
+            }, (error) => console.error("Attendance listener error:", error));
+            
+            unsubscribeListeners.push(unsubCourses, unsubAttendance);
+        }
+        
+        function populateCourseSelects() {
+            const selects = [document.getElementById('att-course-select'), document.getElementById('report-course-select')];
+            selects.forEach(select => {
+                const isReport = select.id === 'report-course-select';
+                select.innerHTML = isReport ? '<option value="all">ทุกรายวิชา</option>' : '';
+                if(courses.length === 0 && !isReport) {
+                    select.innerHTML = '<option value="">-- ไม่มีรายวิชาที่รับผิดชอบ --</option>';
+                }
+                courses.sort((a,b) => a.code.localeCompare(b.code)).forEach(course => {
+                    const option = document.createElement('option');
+                    option.value = course.id;
+                    option.textContent = `(${course.major || 'N/A'} ปี ${course.year || 'N/A'}) ${course.code} - ${course.name}`;
+                    select.appendChild(option);
+                });
+            });
+        }
+        
+        function populateAllStudentSelects() {
+            const select = document.getElementById('report-student-select');
+            select.innerHTML = '<option value="all">นักศึกษาทั้งหมด</option>';
+            const studentArray = Array.from(allStudentsMap.values());
+            studentArray.sort((a,b) => a.code.localeCompare(b.code)).forEach(student => {
+                const option = document.createElement('option');
+                option.value = student.id;
+                option.textContent = `${student.code} - ${student.name}`;
+                select.appendChild(option);
+            });
+        }
+        
+        // --- Course Management ---
+        document.getElementById('add-course-btn').addEventListener('click', () => {
+            document.getElementById('course-form').reset();
+            document.getElementById('course-id').value = '';
+            document.getElementById('course-modal-title').textContent = 'เพิ่มรายวิชา';
+            openModal(courseModal);
+        });
+
+        document.getElementById('course-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('course-id').value;
+            const courseData = {
+                major: document.getElementById('course-major').value,
+                year: document.getElementById('course-year').value,
+                code: document.getElementById('course-code').value,
+                name: document.getElementById('course-name').value,
+                teacherName: document.getElementById('course-teacher-name').value,
+                teacherEmail: document.getElementById('course-teacher-email').value,
+                telegramChatId: document.getElementById('course-telegram-chat-id').value.trim()
+            };
+            
+            try {
+                const courseRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses');
+                if (id) {
+                    await setDoc(doc(courseRef, id), courseData);
+                    showToast('อัปเดตข้อมูลรายวิชาสำเร็จ');
+                } else {
+                    await addDoc(courseRef, courseData);
+                    showToast('เพิ่มรายวิชาสำเร็จ');
+                }
+                closeModal(courseModal);
+            } catch (error) {
+                console.error("Error saving course: ", error);
+                showToast("เกิดข้อผิดพลาดในการบันทึก: " + error.message, true);
+            }
+        });
+
+        function renderCourses() {
+            const list = document.getElementById('course-list');
+             if (courses.length === 0) {
+                list.innerHTML = `<p class="text-center text-gray-500 py-4">ยังไม่มีข้อมูลรายวิชา</p>`;
+                return;
+            }
+            list.innerHTML = `
+                <table class="min-w-full bg-white">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="py-3 px-4 text-left">สาขาวิชา/ชั้นปี</th>
+                            <th class="py-3 px-4 text-left">รหัส/ชื่อวิชา</th>
+                            <th class="py-3 px-4 text-left">อาจารย์/อีเมล</th>
+                            <th class="py-3 px-4 text-left">Telegram ID</th>
+                            <th class="py-3 px-4 text-center">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${[...courses].sort((a, b) => {
+                            const majorCompare = (a.major || '').localeCompare(b.major || '');
+                            if (majorCompare !== 0) return majorCompare;
+                            const yearCompare = (a.year || 0) - (b.year || 0);
+                            if (yearCompare !== 0) return yearCompare;
+                            return (a.code || '').localeCompare(b.code || '');
+                        }).map(c => `
+                            <tr class="border-b hover:bg-gray-50">
+                                <td class="py-3 px-4">${c.major || '-'}<br><span class="text-sm text-gray-500">ชั้นปี ${c.year || '-'}</span></td>
+                                <td class="py-3 px-4">${c.code}<br><span class="text-sm text-gray-500">${c.name}</span></td>
+                                <td class="py-3 px-4">${c.teacherName || '-'}<br><span class="text-sm text-gray-500">${c.teacherEmail || '-'}</span></td>
+                                <td class="py-3 px-4 text-sm text-gray-600">${c.telegramChatId || '-'}</td>
+                                <td class="py-3 px-4 text-center space-x-2">
+                                    <button class="manage-students-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-1 px-3 rounded-lg text-sm" data-course-id="${c.id}" data-course-name="${c.name}"><i class="fas fa-users mr-1"></i>นักศึกษา</button>
+                                    <button class="edit-course-btn text-yellow-500 hover:text-yellow-700" data-id="${c.id}"><i class="fas fa-edit"></i></button>
+                                    <button class="delete-course-btn text-red-500 hover:text-red-700" data-id="${c.id}"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        document.getElementById('course-list').addEventListener('click', (e) => {
+            const editBtn = e.target.closest('.edit-course-btn');
+            if (editBtn) {
+                const id = editBtn.dataset.id;
+                const course = courses.find(c => c.id === id);
+                document.getElementById('course-id').value = course.id;
+                document.getElementById('course-major').value = course.major;
+                document.getElementById('course-year').value = course.year;
+                document.getElementById('course-code').value = course.code;
+                document.getElementById('course-name').value = course.name;
+                document.getElementById('course-teacher-name').value = course.teacherName;
+                document.getElementById('course-teacher-email').value = course.teacherEmail;
+                document.getElementById('course-telegram-chat-id').value = course.telegramChatId || '';
+                document.getElementById('course-modal-title').textContent = 'แก้ไขข้อมูลรายวิชา';
+                openModal(courseModal);
+                return;
+            }
+            const deleteBtn = e.target.closest('.delete-course-btn');
+            if (deleteBtn) {
+                const id = deleteBtn.dataset.id;
+                 if(confirm('คุณต้องการลบข้อมูลรายวิชานี้ใช่หรือไม่? การกระทำนี้จะลบข้อมูลนักศึกษาในรายวิชานี้ทั้งหมดด้วย')) {
+                    deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'courses', id))
+                        .then(() => showToast('ลบข้อมูลสำเร็จ'))
+                        .catch(err => {
+                            console.error("Error deleting course:", err);
+                            showToast('เกิดข้อผิดพลาดในการลบ', true);
+                        });
+                }
+                return;
+            }
+            const manageBtn = e.target.closest('.manage-students-btn');
+            if (manageBtn) {
+                const courseId = manageBtn.dataset.courseId;
+                const courseName = manageBtn.dataset.courseName;
+                showCourseStudentsView(courseId, courseName);
+            }
+        });
+        
+        // --- Course-Specific Student Management ---
+        let unsubCourseStudents = null;
+
+        function showCourseStudentsView(courseId, courseName) {
+            currentCourseContext = { id: courseId, name: courseName };
+            document.getElementById('course-students-title').textContent = `จัดการนักศึกษาในรายวิชา: ${courseName}`;
+            
+            if (unsubCourseStudents) unsubCourseStudents(); // Unsubscribe from previous listener
+
+            const studentsRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses', courseId, 'students');
+            unsubCourseStudents = onSnapshot(studentsRef, (snapshot) => {
+                const studentsInCourse = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderCourseStudents(studentsInCourse);
+            });
+            unsubscribeListeners.push(unsubCourseStudents);
+
+            showView('course-students');
+        }
+
+        document.getElementById('back-to-courses-btn').addEventListener('click', () => showView('courses'));
+
+        function renderCourseStudents(students) {
+            const list = document.getElementById('course-student-list');
+            if (students.length === 0) {
+                list.innerHTML = `<p class="text-center text-gray-500 py-4">ยังไม่มีข้อมูลนักศึกษาในรายวิชานี้</p>`;
+                return;
+            }
+            list.innerHTML = `
+                <table class="min-w-full bg-white">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="py-3 px-4 text-left">รหัสนักศึกษา</th>
+                            <th class="py-3 px-4 text-left">ชื่อ-สกุล</th>
+                            <th class="py-3 px-4 text-center">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${students.sort((a,b) => a.code.localeCompare(b.code)).map(s => `
+                            <tr class="border-b hover:bg-gray-50">
+                                <td class="py-3 px-4">${s.code}</td>
+                                <td class="py-3 px-4">${s.name}</td>
+                                <td class="py-3 px-4 text-center space-x-2">
+                                    <button class="edit-student-btn text-blue-500 hover:text-blue-700" data-id="${s.id}" data-code="${s.code}" data-name="${s.name}"><i class="fas fa-edit"></i></button>
+                                    <button class="delete-student-btn text-red-500 hover:text-red-700" data-id="${s.id}"><i class="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        document.getElementById('add-student-to-course-btn').addEventListener('click', () => {
+            document.getElementById('student-form').reset();
+            document.getElementById('student-id').value = '';
+            document.getElementById('student-modal-title').textContent = `เพิ่มนักศึกษาในวิชา ${currentCourseContext.name}`;
+            openModal(studentModal);
+        });
+
+        document.getElementById('import-students-btn').addEventListener('click', () => {
+            document.getElementById('import-students-form').reset();
+            openModal(importStudentsModal);
+        });
+
+        document.getElementById('import-students-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentCourseContext.id) return;
+
+            const data = document.getElementById('student-import-data').value.trim();
+            const lines = data.split('\n').filter(line => line.trim() !== '');
+
+            if (lines.length === 0) {
+                showToast('กรุณาป้อนข้อมูลนักศึกษา', true);
+                return;
+            }
+
+            const studentsToImport = [];
+            let errorLines = [];
+
+            for (let i = 0; i < lines.length; i++) {
+                const parts = lines[i].split(',').map(part => part.trim());
+                if (parts.length === 2 && parts[0] && parts[1]) {
+                    studentsToImport.push({
+                        code: parts[0],
+                        name: parts[1],
+                    });
+                } else {
+                    errorLines.push(i + 1);
+                }
+            }
+
+            if (errorLines.length > 0) {
+                showToast(`ข้อมูลผิดพลาดในบรรทัดที่: ${errorLines.join(', ')}`, true);
+                return;
+            }
+
+            try {
+                const batch = writeBatch(db);
+                const studentRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses', currentCourseContext.id, 'students');
+
+                studentsToImport.forEach(studentData => {
+                    const newStudentDoc = doc(studentRef);
+                    batch.set(newStudentDoc, studentData);
+                });
+
+                await batch.commit();
+                showToast(`นำเข้าข้อมูลนักศึกษา ${studentsToImport.length} คนสำเร็จ`);
+                closeModal(importStudentsModal);
+            } catch (error) {
+                console.error("Error importing students: ", error);
+                showToast("เกิดข้อผิดพลาดในการนำเข้าข้อมูล: " + error.message, true);
+            }
+        });
+        
+        document.getElementById('student-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentCourseContext.id) return;
+
+            const id = document.getElementById('student-id').value;
+            const studentData = {
+                code: document.getElementById('student-code').value,
+                name: document.getElementById('student-name').value,
+            };
+            
+            try {
+                 const studentRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses', currentCourseContext.id, 'students');
+                 if (id) {
+                    await setDoc(doc(studentRef, id), studentData);
+                    showToast('อัปเดตข้อมูลนักศึกษาสำเร็จ');
+                } else {
+                    await addDoc(studentRef, studentData);
+                    showToast('เพิ่มนักศึกษาสำเร็จ');
+                }
+                closeModal(studentModal);
+            } catch (error) {
+                console.error("Error saving student: ", error);
+                showToast("เกิดข้อผิดพลาดในการบันทึก: " + error.message, true);
+            }
+        });
+
+        document.getElementById('course-student-list').addEventListener('click', e => {
+             const editBtn = e.target.closest('.edit-student-btn');
+            if (editBtn) {
+                document.getElementById('student-id').value = editBtn.dataset.id;
+                document.getElementById('student-code').value = editBtn.dataset.code;
+                document.getElementById('student-name').value = editBtn.dataset.name;
+                document.getElementById('student-modal-title').textContent = `แก้ไขข้อมูลนักศึกษา`;
+                openModal(studentModal);
+            }
+            const deleteBtn = e.target.closest('.delete-student-btn');
+            if (deleteBtn) {
+                const studentId = deleteBtn.dataset.id;
+                if(confirm('คุณต้องการลบข้อมูลนักศึกษานี้ใช่หรือไม่?')) {
+                    const studentDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'courses', currentCourseContext.id, 'students', studentId);
+                    deleteDoc(studentDocRef)
+                        .then(() => showToast('ลบข้อมูลสำเร็จ'))
+                        .catch(err => showToast('เกิดข้อผิดพลาด', true));
+                }
+            }
+        });
+
+
+        // --- Attendance ---
+        document.getElementById('load-attendance-btn').addEventListener('click', async () => {
+            const courseId = document.getElementById('att-course-select').value;
+            const date = document.getElementById('att-date').value;
+
+            if (!courseId || !date) {
+                showToast("กรุณาเลือกรายวิชาและวันที่", true);
+                return;
+            }
+
+            // Fetch students for the selected course
+            const studentsInCourseRef = collection(db, 'artifacts', appId, 'public', 'data', 'courses', courseId, 'students');
+            const studentsSnapshot = await getDocs(studentsInCourseRef);
+            const studentsForAttendance = studentsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            if (studentsForAttendance.length === 0) {
+                document.getElementById('attendance-list').innerHTML = `<p class="text-center text-gray-500 py-4">ไม่มีนักศึกษาในรายวิชานี้ กรุณาเพิ่มนักศึกษาก่อน</p>`;
+                return;
+            }
+
+            const attendanceRef = collection(db, 'artifacts', appId, 'public', 'data', 'attendance');
+            const q = query(attendanceRef, where("courseId", "==", courseId), where("date", "==", date));
+            const querySnapshot = await getDocs(q);
+            const existingAttendance = {};
+            querySnapshot.forEach(doc => {
+                const data = doc.data();
+                existingAttendance[data.studentId] = { ...data, docId: doc.id };
+            });
+
+            const list = document.getElementById('attendance-list');
+            list.innerHTML = `
+                <table class="min-w-full bg-white">
+                     <thead class="bg-gray-200">
+                        <tr>
+                            <th class="py-3 px-4 text-left">รหัสนักศึกษา</th>
+                            <th class="py-3 px-4 text-left">ชื่อ-สกุล</th>
+                            <th class="py-3 px-4 text-center">สถานะ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    ${studentsForAttendance.sort((a,b) => a.code.localeCompare(b.code)).map(s => {
+                        const attData = existingAttendance[s.id];
+                        const status = attData ? attData.status : 'present';
+                        const reason = attData ? attData.reason : '';
+
+                        return `
+                        <tr class="border-b" data-student-id="${s.id}" data-doc-id="${attData?.docId || ''}">
+                            <td class="py-3 px-4">${s.code}</td>
+                            <td class="py-3 px-4">${s.name}</td>
+                            <td class="py-3 px-4 text-center">
+                                <div class="flex justify-center items-center gap-1 flex-wrap">
+                                    <button class="att-status-btn px-3 py-1 rounded-md text-sm ${status === 'present' ? 'bg-green-500 text-white' : 'bg-gray-200'}" data-status="present">มา</button>
+                                    <button class="att-status-btn px-3 py-1 rounded-md text-sm ${status === 'absent' ? 'bg-red-500 text-white' : 'bg-gray-200'}" data-status="absent">ขาด</button>
+                                    <button class="att-status-btn px-3 py-1 rounded-md text-sm ${status === 'late' ? 'bg-orange-500 text-white' : 'bg-gray-200'}" data-status="late">สาย</button>
+                                    <button class="att-status-btn px-3 py-1 rounded-md text-sm ${status === 'leave' ? 'bg-blue-500 text-white' : 'bg-gray-200'}" data-status="leave">ลา</button>
+                                    <input type="hidden" class="reason-input" value="${reason}">
+                                </div>
+                            </td>
+                        </tr>
+                    `}).join('')}
+                    </tbody>
+                </table>
+                <div class="mt-6 flex justify-end">
+                    <button id="save-attendance-btn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-lg text-lg transition duration-300">บันทึกการเช็คชื่อ</button>
+                </div>
+            `;
+        });
+        
+        document.getElementById('attendance-list').addEventListener('click', e => {
+            if (e.target.classList.contains('att-status-btn')) {
+                const button = e.target;
+                const parent = button.parentElement;
+                
+                parent.querySelectorAll('.att-status-btn').forEach(btn => btn.className = 'att-status-btn px-3 py-1 rounded-md text-sm bg-gray-200');
+
+                const status = button.dataset.status;
+                const colors = { present: 'bg-green-500', absent: 'bg-red-500', late: 'bg-orange-500', leave: 'bg-blue-500' };
+                button.classList.remove('bg-gray-200');
+                button.classList.add(colors[status], 'text-white');
+
+                if (status !== 'present') {
+                    const studentId = button.closest('tr').dataset.studentId;
+                    document.getElementById('reason-student-id').value = studentId;
+                    document.getElementById('reason-status').value = status;
+                    const reasonInput = button.closest('tr').querySelector('.reason-input');
+                    document.getElementById('reason-text').value = reasonInput.value;
+                    openModal(reasonModal);
+                }
+            } else if (e.target.id === 'save-attendance-btn') {
+                saveAllAttendance();
+            }
+        });
+        
+        document.getElementById('reason-form').addEventListener('submit', (e) => {
+             e.preventDefault();
+             const studentId = document.getElementById('reason-student-id').value;
+             const reason = document.getElementById('reason-text').value;
+             const studentRow = document.querySelector(`tr[data-student-id="${studentId}"]`);
+             if(studentRow){
+                studentRow.querySelector('.reason-input').value = reason;
+             }
+             closeModal(reasonModal);
+        });
+
+        async function saveAllAttendance() {
+            const courseId = document.getElementById('att-course-select').value;
+            const date = document.getElementById('att-date').value;
+            const attendanceRows = document.querySelectorAll('#attendance-list tbody tr');
+            
+            if (attendanceRows.length === 0) return;
+
+            try {
+                const batch = writeBatch(db);
+                const attendanceRef = collection(db, 'artifacts', appId, 'public', 'data', 'attendance');
+                let absentStudentsInfo = [];
+
+                for (const row of attendanceRows) {
+                    const studentId = row.dataset.studentId;
+                    const docId = row.dataset.docId;
+                    const selectedBtn = row.querySelector('.att-status-btn.text-white');
+                    const status = selectedBtn ? selectedBtn.dataset.status : 'present';
+                    const reason = row.querySelector('.reason-input').value;
+                    
+                    const attendanceData = { studentId, courseId, date, status, reason };
+
+                    if(status === 'absent' || status === 'leave' || status === 'late'){
+                        const student = allStudentsMap.get(studentId);
+                        if (student) absentStudentsInfo.push({ studentName: student.name, status, reason });
+                    }
+                    
+                    const ref = docId ? doc(attendanceRef, docId) : doc(attendanceRef);
+                    batch.set(ref, attendanceData);
+                }
+
+                await batch.commit();
+                showToast('บันทึกข้อมูลการเข้าเรียนสำเร็จ');
+                
+                const course = courses.find(c => c.id === courseId);
+                if (absentStudentsInfo.length > 0 && telegramConfig.botToken) {
+                    const targetChatId = course?.telegramChatId || telegramConfig.chatId;
+                    if (targetChatId) {
+                        sendTelegramNotification(absentStudentsInfo, courseId, date, targetChatId);
+                    }
+                }
+
+            } catch (error) {
+                console.error("Error saving attendance: ", error);
+                showToast("เกิดข้อผิดพลาดในการบันทึก: " + error.message, true);
+            }
+        }
+
+        // --- Telegram Integration ---
+        document.getElementById('telegram-settings-btn').addEventListener('click', () => {
+            openModal(telegramModal);
+        });
+
+        document.getElementById('telegram-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            telegramConfig.botToken = document.getElementById('telegram-bot-token').value;
+            telegramConfig.chatId = document.getElementById('telegram-chat-id').value;
+            
+            localStorage.setItem(`telegramConfig_${appId}`, JSON.stringify(telegramConfig));
+            
+            showToast('บันทึกการตั้งค่า Telegram สำเร็จ');
+            closeModal(telegramModal);
+        });
+        
+        async function sendTelegramNotification(absentStudents, courseId, date, chatId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+            const statusMap = { 'absent': 'ขาดเรียน', 'late': 'มาสาย', 'leave': 'ลา' };
+            const formattedDate = new Date(date).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+
+            let message = `*สรุปการเข้าเรียน วันที่ ${formattedDate}*\n`;
+            message += `*วิชา:* ${course.name} (${course.code})\n`;
+            message += `*สาขา:* ${course.major} ปี ${course.year}\n\n`;
+
+            absentStudents.forEach(info => {
+                message += `*ชื่อ:* ${info.studentName}\n`;
+                message += `*สถานะ:* ${statusMap[info.status]}\n`;
+                if(info.reason) message += `*เหตุผล:* ${info.reason}\n`;
+                message += `--------------------\n`;
+            });
+            
+            const url = `https://api.telegram.org/bot${telegramConfig.botToken}/sendMessage`;
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'Markdown' })
+                });
+                const result = await response.json();
+                if (result.ok) {
+                    showToast('ส่งการแจ้งเตือนไปยัง Telegram สำเร็จ');
+                } else {
+                    showToast('ส่ง Telegram ไม่สำเร็จ: ' + result.description, true);
+                }
+            } catch (error) {
+                console.error("Telegram API error:", error);
+                showToast("ไม่สามารถเชื่อมต่อ Telegram API ได้", true);
+            }
+        }
+
+        // --- Report ---
+        document.getElementById('generate-report-btn').addEventListener('click', () => {
+            const courseId = document.getElementById('report-course-select').value;
+            const studentId = document.getElementById('report-student-select').value;
+            const startDate = document.getElementById('report-start-date').value;
+            const endDate = document.getElementById('report-end-date').value;
+
+            let filteredAttendance = attendance;
+            if (courseId !== 'all') filteredAttendance = filteredAttendance.filter(a => a.courseId === courseId);
+            if (studentId !== 'all') filteredAttendance = filteredAttendance.filter(a => a.studentId === studentId);
+            if (startDate) filteredAttendance = filteredAttendance.filter(a => a.date >= startDate);
+            if (endDate) filteredAttendance = filteredAttendance.filter(a => a.date <= endDate);
+            
+            currentReportData = filteredAttendance;
+            renderReport(filteredAttendance);
+
+            const exportBtn = document.getElementById('export-report-btn');
+            exportBtn.disabled = filteredAttendance.length === 0;
+        });
+
+        document.getElementById('export-report-btn').addEventListener('click', () => {
+            if (currentReportData.length > 0) {
+                exportReportToCSV(currentReportData);
+            }
+        });
+        
+        function exportReportToCSV(data) {
+            const statusMap = { 'present': 'มา', 'absent': 'ขาด', 'late': 'สาย', 'leave': 'ลา' };
+            const headers = ['วันที่', 'รหัสนักศึกษา', 'ชื่อ-สกุล', 'รายวิชา', 'สาขาวิชา', 'ชั้นปี', 'สถานะ', 'เหตุผล'];
+            
+            const csvRows = [headers.join(',')];
+
+            data.sort((a,b) => b.date.localeCompare(a.date)).forEach(item => {
+                const student = allStudentsMap.get(item.studentId) || { code: 'N/A', name: 'N/A' };
+                const course = courses.find(c => c.id === item.courseId) || { name: 'N/A', major: 'N/A', year: 'N/A' };
+                
+                const date = new Date(item.date).toLocaleDateString('th-TH');
+                const studentCode = student.code;
+                const studentName = `"${student.name.replace(/"/g, '""')}"`;
+                const courseName = `"${course.name.replace(/"/g, '""')}"`;
+                const courseMajor = course.major || '';
+                const courseYear = course.year || '';
+                const status = statusMap[item.status] || item.status;
+                const reason = `"${(item.reason || '').replace(/"/g, '""')}"`;
+
+                csvRows.push([date, studentCode, studentName, courseName, courseMajor, courseYear, status, reason].join(','));
+            });
+
+            const csvString = csvRows.join('\n');
+            const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+
+            const link = document.createElement('a');
+            if (link.download !== undefined) {
+                const url = URL.createObjectURL(blob);
+                const todayStr = new Date().toISOString().slice(0, 10);
+                link.setAttribute('href', url);
+                link.setAttribute('download', `report-${todayStr}.csv`);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        function renderReport(data) {
+            const resultsDiv = document.getElementById('report-results');
+            if (data.length === 0) {
+                resultsDiv.innerHTML = `<p class="text-center text-gray-500 py-4">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</p>`;
+                return;
+            }
+            
+            const statusMap = {
+                present: '<span class="px-2 py-1 text-xs font-semibold rounded-full status-present">มา</span>',
+                absent: '<span class="px-2 py-1 text-xs font-semibold rounded-full status-absent">ขาด</span>',
+                late: '<span class="px-2 py-1 text-xs font-semibold rounded-full status-late">สาย</span>',
+                leave: '<span class="px-2 py-1 text-xs font-semibold rounded-full status-leave">ลา</span>',
+            };
+
+            resultsDiv.innerHTML = `
+                <table class="min-w-full bg-white">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="py-3 px-4 text-left">วันที่</th>
+                            <th class="py-3 px-4 text-left">ชื่อ-สกุล</th>
+                            <th class="py-3 px-4 text-left">รายวิชา</th>
+                            <th class="py-3 px-4 text-center">สถานะ</th>
+                            <th class="py-3 px-4 text-left">เหตุผล</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${data.sort((a,b) => b.date.localeCompare(a.date)).map(item => {
+                            const student = allStudentsMap.get(item.studentId);
+                            const course = courses.find(c => c.id === item.courseId);
+                            return `
+                                <tr class="border-b hover:bg-gray-50">
+                                    <td class="py-3 px-4">${new Date(item.date).toLocaleDateString('th-TH')}</td>
+                                    <td class="py-3 px-4">${student?.name || 'N/A'}</td>
+                                    <td class="py-3 px-4">${course?.name || 'N/A'} (${course?.major || ''} ปี ${course?.year || ''})</td>
+                                    <td class="py-3 px-4 text-center">${statusMap[item.status] || item.status}</td>
+                                    <td class="py-3 px-4">${item.reason || '-'}</td>
+                                </tr>
+                            `
+                        }).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // --- Dashboard Stats & Chart ---
+        dashboardMajorFilter.addEventListener('change', () => {
+            populateDashboardCourseFilter();
+            renderDashboardChart();
+        });
+        dashboardCourseFilter.addEventListener('change', renderDashboardChart);
+
+        function populateDashboardFilters() {
+            const majors = [...new Set(courses.map(c => c.major))].sort();
+            dashboardMajorFilter.innerHTML = '<option value="all">ทุกสาขาวิชา</option>';
+            majors.forEach(major => {
+                if (major) {
+                    const option = document.createElement('option');
+                    option.value = major;
+                    option.textContent = major;
+                    dashboardMajorFilter.appendChild(option);
+                }
+            });
+            populateDashboardCourseFilter();
+        }
+
+        function populateDashboardCourseFilter() {
+            const selectedMajor = dashboardMajorFilter.value;
+            const filteredCourses = (selectedMajor === 'all')
+                ? courses
+                : courses.filter(c => c.major === selectedMajor);
+            
+            dashboardCourseFilter.innerHTML = '<option value="all">ทุกรายวิชา</option>';
+            filteredCourses.sort((a,b) => a.code.localeCompare(b.code)).forEach(course => {
+                const option = document.createElement('option');
+                option.value = course.id;
+                option.textContent = `${course.code} - ${course.name}`;
+                dashboardCourseFilter.appendChild(option);
+            });
+        }
+
+        function updateDashboardStats() {
+            document.getElementById('stats-students').textContent = allStudentsMap.size;
+            document.getElementById('stats-courses').textContent = courses.length;
+
+            const todayStr = new Date().toISOString().split('T')[0];
+            const todayAttendance = attendance.filter(a => a.date === todayStr);
+            const checkedInCourses = new Set(todayAttendance.map(a => a.courseId));
+            
+            document.getElementById('stats-today').textContent = `${checkedInCourses.size} วิชา`;
+            document.getElementById('stats-absent-today').textContent = todayAttendance.filter(a => a.status === 'absent').length;
+        }
+
+        function renderDashboardChart() {
+            const ctx = document.getElementById('attendance-chart').getContext('2d');
+            if (attendanceChart) {
+                attendanceChart.destroy();
+            }
+
+            const selectedMajor = dashboardMajorFilter.value;
+            const selectedCourse = dashboardCourseFilter.value;
+
+            let chartAttendanceData = attendance;
+            
+            if (selectedMajor !== 'all') {
+                const courseIdsInMajor = courses
+                    .filter(c => c.major === selectedMajor)
+                    .map(c => c.id);
+                chartAttendanceData = chartAttendanceData.filter(a => courseIdsInMajor.includes(a.courseId));
+            }
+
+            if (selectedCourse !== 'all') {
+                chartAttendanceData = chartAttendanceData.filter(a => a.courseId === selectedCourse);
+            }
+
+            const labels = [];
+            const data = {
+                present: [],
+                absent: [],
+                late: [],
+                leave: []
+            };
+
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                const dateStr = d.toISOString().split('T')[0];
+                labels.push(d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }));
+                
+                const dayAttendance = chartAttendanceData.filter(a => a.date === dateStr);
+                data.present.push(dayAttendance.filter(a => a.status === 'present').length);
+                data.absent.push(dayAttendance.filter(a => a.status === 'absent').length);
+                data.late.push(dayAttendance.filter(a => a.status === 'late').length);
+                data.leave.push(dayAttendance.filter(a => a.status === 'leave').length);
+            }
+
+            attendanceChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'มา', data: data.present, backgroundColor: '#22c55e' },
+                        { label: 'ขาด', data: data.absent, backgroundColor: '#ef4444' },
+                        { label: 'สาย', data: data.late, backgroundColor: '#f97316' },
+                        { label: 'ลา', data: data.leave, backgroundColor: '#3b82f6' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true },
+                        y: { stacked: true, beginAtZero: true }
+                    },
+                    plugins: {
+                        title: { display: false },
+                        tooltip: { mode: 'index', intersect: false }
+                    },
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            });
+        }
+
+    </script>
+</body>
+</html>
+
